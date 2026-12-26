@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="ko" data-wide>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -250,6 +250,10 @@
     transition: transform 0.08s ease;
   }
   .post:active { transform: scale(0.995); }
+  .post.selected {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent), 0 4px 16px rgba(124, 58, 237, 0.18);
+  }
   .post-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); }
   .tag {
     display: inline-flex; align-items: center; gap: 2px;
@@ -318,21 +322,18 @@
   .img-cap { font-size: 11.5px; font-weight: 600; color: var(--muted); margin-top: 3px; overflow-wrap: anywhere; }
 
   /* ---------- modals ---------- */
+  /* 좁은 화면(<900px): 아래에서 올라오는 바텀시트 / 넓은 화면(≥900px): #modal은 오른쪽 상세 패널 */
   .modal { position: fixed; inset: 0; z-index: 100; display: flex; align-items: flex-end; justify-content: center; }
   .modal-backdrop { position: absolute; inset: 0; background: rgba(12, 10, 24, 0.5); }
   .modal-sheet {
-    position: relative; width: 100%; max-width: 760px;
-    max-height: 92dvh; background: var(--bg);
-    border-radius: 20px 20px 0 0;
+    position: relative; width: 100%; max-width: 100%;
+    max-height: 88vh; max-height: 88dvh; background: var(--bg);
+    border-radius: 22px 22px 0 0;
     display: flex; flex-direction: column; overflow: hidden;
     box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.25);
-    animation: sheetUp 0.18s ease-out;
+    animation: sheetUp 0.2s ease-out;
   }
-  @keyframes sheetUp { from { transform: translateY(26px); opacity: 0.5; } to { transform: none; opacity: 1; } }
-  @media (min-width: 720px) {
-    .modal { align-items: center; padding: 20px; }
-    .modal-sheet { border-radius: 20px; max-height: 86vh; }
-  }
+  @keyframes sheetUp { from { transform: translateY(30px); opacity: 0.5; } to { transform: none; opacity: 1; } }
   .modal-head {
     flex: 0 0 auto; padding: 8px 16px 10px;
     background: var(--surface); border-bottom: 1px solid var(--line);
@@ -360,6 +361,17 @@
     background: var(--bg);
   }
   .modal-sheet.small .modal-body { padding-bottom: 22px; }
+  .detail-empty {
+    display: none;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 40px 20px;
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 600;
+  }
   .set-block { margin-bottom: 16px; }
   .set-label { font-size: 12px; font-weight: 800; color: var(--muted); margin-bottom: 6px; }
   .set-val { font-size: 13px; font-weight: 700; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; overflow-wrap: anywhere; }
@@ -375,6 +387,46 @@
     max-width: calc(100vw - 32px); overflow: hidden; text-overflow: ellipsis;
   }
   @media (prefers-color-scheme: dark) { .toast { background: #f2f2f7; color: #1e1e26; } }
+
+  /* ---------- 넓은 화면(≥900px): 왼쪽 목록 380px(독립 스크롤) + 오른쪽 상세 패널(독립 스크롤) ---------- */
+  @media (min-width: 900px) {
+    :root { --left-w: 380px; }
+    html, body { height: 100%; overflow: hidden; }
+    .wrap {
+      width: var(--left-w);
+      max-width: var(--left-w);
+      margin: 0;
+      height: 100vh;
+      height: 100dvh;
+      overflow-y: auto;
+      overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+      padding: 14px 14px 30px;
+      border-right: 1px solid var(--line);
+    }
+    #modal {
+      display: flex !important; /* [hidden]보다 우선: 오른쪽 패널은 항상 보인다 */
+      position: fixed; top: 0; right: 0; bottom: 0; left: var(--left-w);
+      align-items: stretch; justify-content: stretch;
+      padding: 0; z-index: 60;
+      background: var(--surface);
+    }
+    #modal .modal-backdrop { display: none; }
+    #modal .modal-sheet {
+      width: 100%; max-width: none; max-height: none; height: 100%;
+      border-radius: 0; box-shadow: none; background: var(--surface);
+      animation: none;
+    }
+    #modal .modal-grip { display: none; }
+    #modal .modal-topbar { justify-content: flex-end; }
+    #modal .modal-head { padding: 18px 26px 12px; }
+    #modal .modal-body { padding: 16px 26px 28px; }
+    #modal:not(.has-post) .modal-head,
+    #modal:not(.has-post) .modal-body { display: none; }
+    #modal:not(.has-post) .detail-empty { display: flex; }
+    #settingsModal { align-items: center; padding: 20px; }
+    #settingsModal .modal-sheet { width: 100%; max-width: 560px; max-height: 86vh; border-radius: 20px; }
+  }
 </style>
 </head>
 <body>
@@ -455,6 +507,7 @@
       </div>
     </div>
     <div class="modal-body" id="modalBody"></div>
+    <div class="detail-empty" id="detailEmpty">왼쪽 목록에서 글을 선택해 주세요.</div>
   </div>
 </div>
 
@@ -961,7 +1014,8 @@
     var m = memberOf(r.agent);
     var nLinks = countLinks(r.detail || '');
     var pv = previewHtml(r.detail || '');
-    return '<article class="post" data-id="' + esc(r.id) + '" role="button" tabindex="0">' +
+    var sel = (state.active != null && String(state.active.id) === String(r.id)) ? ' selected' : '';
+    return '<article class="post' + sel + '" data-id="' + esc(r.id) + '" role="button" tabindex="0">' +
       '<div class="post-meta">' +
         (r.id != null ? '<span class="tag num">#' + esc(r.id) + '</span>' : '') +
         '<span class="who">' + m.icon + ' ' + esc(m.name) + '</span>' +
@@ -1040,6 +1094,12 @@
   }
 
   // ---------- detail modal ----------
+  function markSelected(id) {
+    Array.prototype.forEach.call(document.querySelectorAll('#list .post'), function (el) {
+      el.classList.toggle('selected', id != null && el.getAttribute('data-id') === String(id));
+    });
+  }
+
   function openDetail(id) {
     var r = null;
     for (var i = 0; i < state.reports.length; i++) {
@@ -1059,14 +1119,20 @@
     $('modalBody').scrollTop = 0;
     $('modalCopyBtn').textContent = '📋 전체 복사';
     $('modal').hidden = false;
+    $('modal').classList.add('has-post');
     document.body.classList.add('modal-open');
-    try { history.pushState({ ssModal: 1 }, ''); } catch (e) {}
+    markSelected(r.id);
+    if (!(history.state && history.state.ssModal)) {
+      try { history.pushState({ ssModal: 1 }, ''); } catch (e) {}
+    }
   }
 
   function closeDetail(fromPop) {
     if ($('modal').hidden) return;
     $('modal').hidden = true;
+    $('modal').classList.remove('has-post');
     state.active = null;
+    markSelected(null);
     if ($('settingsModal').hidden) document.body.classList.remove('modal-open');
     if (!fromPop && history.state && history.state.ssModal) {
       try { history.back(); } catch (e) {}
